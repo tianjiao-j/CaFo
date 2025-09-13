@@ -4,7 +4,7 @@ from .oxford_pets import OxfordPets
 
 class Dalle_Pets(DatasetBase):
     
-    dataset_dir = 'dalle_oxford_pets'
+    dataset_dir = 'dalle_pets'
 
     def __init__(self, root, num_shots):
         # root = os.path.abspath(os.path.expanduser(cfg.DATASET.ROOT))

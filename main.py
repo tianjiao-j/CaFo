@@ -26,7 +26,7 @@ def get_arguments():
 
     return args
 
-def run_ensemble_tip_dalle_adapter_F(cfg, 
+def run_ensemble_tip_dalle_adapter_F(log_f, cfg,
                             clip_cache_keys, 
                             clip_cache_values, 
                             clip_val_features,
@@ -65,6 +65,7 @@ def run_ensemble_tip_dalle_adapter_F(cfg,
         correct_samples, all_samples = 0, 0
         loss_list = []
         print('Train Epoch: {:} / {:}'.format(train_idx, cfg['train_epoch']))
+        log_f.write('Train Epoch: {:} / {:}\n'.format(train_idx, cfg['train_epoch']))
 
         # origin image
         for i, (images, target) in enumerate(tqdm(train_loader_F)):
@@ -126,6 +127,7 @@ def run_ensemble_tip_dalle_adapter_F(cfg,
 
         current_lr = scheduler.get_last_lr()[0]
         print('LR: {:.6f}, Acc: {:.4f} ({:}/{:}), Loss: {:.4f}'.format(current_lr, correct_samples / all_samples, correct_samples, all_samples, sum(loss_list)/len(loss_list)))
+        log_f.write('LR: {:.6f}, Acc: {:.4f} ({:}/{:}), Loss: {:.4f}\n'.format(current_lr, correct_samples / all_samples, correct_samples, all_samples, sum(loss_list)/len(loss_list)))
 
         # Eval
         clip_adapter.eval()
@@ -141,6 +143,7 @@ def run_ensemble_tip_dalle_adapter_F(cfg,
         acc = cls_acc(tip_logits, test_labels)
 
         print("**** CaFo's test accuracy: {:.2f}. ****\n".format(acc))
+        log_f.write("**** CaFo's test accuracy: {:.2f}. ****\n\n".format(acc))
         if acc > best_acc:
             best_acc = acc
             best_epoch = train_idx
@@ -150,13 +153,16 @@ def run_ensemble_tip_dalle_adapter_F(cfg,
     clip_adapter.weight = torch.load(cfg['cache_dir'] + "/best_F_clip_adapter_" + str(cfg['shots']) + "shots.pt")
     dino_adapter.weight = torch.load(cfg['cache_dir'] + "/best_F_dino_adapter_" + str(cfg['shots']) + "shots.pt")
     print(f"**** After fine-tuning, CaFo's best test accuracy: {best_acc:.2f}, at epoch: {best_epoch}. ****\n")
+    log_f.write(f"**** After fine-tuning, CaFo's best test accuracy: {best_acc:.2f}, at epoch: {best_epoch}. ****\n")
 
     print("\n-------- Searching hyperparameters on the val set. --------")
+    log_f.write("\n-------- Searching hyperparameters on the val set. --------\n")
 
     # Search Hyperparameters
-    best_beta, best_alpha = best_beta, best_alpha = search_ensemble_hp(cfg, clip_cache_keys, clip_cache_values, clip_val_features, dino_cache_keys, dino_cache_values, dino_val_features, val_labels, clip_weights)
+    best_beta, best_alpha = search_ensemble_hp(cfg, clip_cache_keys, clip_cache_values, clip_val_features, dino_cache_keys, dino_cache_values, dino_val_features, val_labels, clip_weights)
 
     print("\n-------- Evaluating on the test set. --------")
+    log_f.write("\n-------- Evaluating on the test set. --------\n")
    
     clip_affinity = clip_adapter(clip_test_features)
     dino_affinity = dino_adapter(dino_test_features).to(dino_cache_values.dtype)
@@ -167,6 +173,7 @@ def run_ensemble_tip_dalle_adapter_F(cfg,
     tip_logits = clip_logits + cache_logits * best_alpha
     acc = cls_acc(tip_logits, test_labels)
     print("**** CaFo's test accuracy: {:.2f}. ****\n".format(max(best_acc, acc)))
+    log_f.write("**** CaFo's test accuracy: {:.2f}. ****\n\n".format(max(best_acc, acc)))
 
 def main():
 
@@ -175,6 +182,7 @@ def main():
     assert (os.path.exists(args.config))
     
     cfg = yaml.load(open(args.config, 'r'), Loader=yaml.Loader)
+    cfg['root_path'] = '../Tip-Adapter/data'
 
     cache_dir = os.path.join('./caches', cfg['dataset'])
     os.makedirs(cache_dir, exist_ok=True)
@@ -182,6 +190,9 @@ def main():
 
     print("\nRunning configs.")
     print(cfg, "\n")
+
+    os.makedirs('outputs_rerun', exist_ok=True)
+    log_f = open(os.path.join('outputs_rerun', 'log_{}_{}.txt'.format(cfg['dataset'], cfg['shots'])), 'w')
 
     # CLIP
     clip_model, preprocess = clip.load(cfg['clip_backbone'])
@@ -255,7 +266,7 @@ def main():
 
     # ------------------------------------------ Tip-Adapter-F ------------------------------------------
 
-    run_ensemble_tip_dalle_adapter_F(cfg, 
+    run_ensemble_tip_dalle_adapter_F(log_f, cfg,
                             torch.cat((clip_cache_keys, clip_dalle_cache_keys), dim=1), 
                             torch.cat((clip_cache_values, clip_dalle_cache_values), dim=0), 
                             val_clip_features,
@@ -271,6 +282,8 @@ def main():
                             dino_model, 
                             train_loader_F,
                             dalle_train_loader_F)
+
+    log_f.close()
                             
 if __name__ == '__main__':
     main()

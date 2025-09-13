@@ -4,7 +4,7 @@ from .oxford_pets import OxfordPets
 
 class Dalle_fgvc(DatasetBase):
     
-    dataset_dir = 'dalle_fgvc_aircraft'
+    dataset_dir = 'dalle_fgvc'
 
     def __init__(self, root, num_shots):
         # root = os.path.abspath(os.path.expanduser(cfg.DATASET.ROOT))
